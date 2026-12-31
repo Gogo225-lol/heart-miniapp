@@ -16,17 +16,15 @@
       user-select: none;
       -webkit-tap-highlight-color: transparent;
     }
-
     canvas {
       position: absolute;
       inset: 0;
       width: 100vw;
       height: 100vh;
-      background: radial-gradient(circle at 50% 50%, #1a0010 0%, #000 72%);
+      background: #000;
       z-index: 5;
     }
 
-    /* Терминальный экран */
     #intro {
       position: absolute;
       inset: 0;
@@ -36,22 +34,21 @@
       padding: 0 28px;
       z-index: 10;
       background: #000;
-      transition: opacity 0.9s ease, transform 0.9s ease;
+      transition: opacity 0.7s ease;
     }
     #intro.hidden {
       opacity: 0;
-      transform: scale(1.03);
       pointer-events: none;
     }
 
     .line {
       font-size: 15px;
       line-height: 1.6;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
       white-space: nowrap;
       overflow: hidden;
       border-right: 2px solid transparent;
-      animation: typing 1.8s steps(40, end) forwards, blink 0.8s step-end infinite;
+      animation: typing 1.4s steps(40, end) forwards, blink 0.9s step-end infinite;
     }
     .red { color: #ff2e4d; }
     .green { color: #4cff8a; }
@@ -62,13 +59,12 @@
       font-family: Arial, sans-serif;
       font-size: 16px;
     }
-
     @keyframes typing {
       from { width: 0; border-right-color: #ff2e4d; }
       to { width: 100%; border-right-color: transparent; }
     }
     @keyframes blink {
-      0%, 100% { border-right-color: transparent; }
+      0%,100% { border-right-color: transparent; }
       50% { border-right-color: #ff2e4d; }
     }
 
@@ -82,21 +78,14 @@
       font-weight: 700;
       letter-spacing: 0.5px;
       cursor: pointer;
-      box-shadow: 0 0 25px rgba(255,23,68,0.8), 0 0 60px rgba(255,23,68,0.35);
+      box-shadow: 0 0 20px rgba(255,23,68,0.8);
       animation: pulseBtn 1.8s ease-in-out infinite;
       font-family: Arial, sans-serif;
     }
     @keyframes pulseBtn {
-      0%,100% {
-        box-shadow: 0 0 18px rgba(255,23,68,0.7), 0 0 45px rgba(255,23,68,0.3);
-        transform: scale(1);
-      }
-      50% {
-        box-shadow: 0 0 35px rgba(255,23,68,1), 0 0 90px rgba(255,23,68,0.5);
-        transform: scale(1.03);
-      }
+      0%,100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.03); opacity: 0.9; }
     }
-
     .hint {
       margin-top: 14px;
       font-size: 12px;
@@ -104,11 +93,10 @@
       font-family: Arial, sans-serif;
     }
 
-    /* Вспышка */
     #flash {
       position: absolute;
       inset: 0;
-      background: radial-gradient(circle, rgba(255,40,90,0.55) 0%, transparent 62%);
+      background: radial-gradient(circle, rgba(255,40,90,0.45) 0%, transparent 60%);
       opacity: 0;
       pointer-events: none;
       z-index: 8;
@@ -116,7 +104,6 @@
     }
     #flash.on { opacity: 1; }
 
-    /* Текст в центре */
     #centerText {
       position: absolute;
       left: 50%;
@@ -128,9 +115,9 @@
       font-weight: 700;
       letter-spacing: 1px;
       text-align: center;
-      text-shadow: 0 0 15px #ff2e6a, 0 0 40px #ff2e6a;
+      text-shadow: 0 0 14px #ff2e6a;
       opacity: 0;
-      transition: opacity 1.2s ease 0.8s;
+      transition: opacity 1s ease 0.5s;
       z-index: 7;
       pointer-events: none;
     }
@@ -139,17 +126,14 @@
 </head>
 <body>
 
-  <!-- Терминал -->
   <div id="intro">
     <div class="line red">[system] Initializing heart.PROTOCOL_v2.0...</div>
     <div class="line green">[status] READY</div>
     <div class="line white">&gt; Секретное сообщение для тебя, открой его</div>
-
     <button class="btn" id="openBtn">🔒 СЕКРЕТНОЕ СООБЩЕНИЕ</button>
     <div class="hint">(или просто нажми в любом месте)</div>
   </div>
 
-  <!-- Сердце -->
   <canvas id="c"></canvas>
   <div id="flash"></div>
   <div id="centerText">я тебя ❤️</div>
@@ -159,8 +143,8 @@
     if (tg) {
       tg.ready();
       tg.expand();
-      tg.setHeaderColor('#000000');
-      tg.setBackgroundColor('#000000');
+      if (tg.setHeaderColor) tg.setHeaderColor('#000000');
+      if (tg.setBackgroundColor) tg.setBackgroundColor('#000000');
     }
 
     const intro = document.getElementById('intro');
@@ -169,108 +153,176 @@
     const flash = document.getElementById('flash');
     const centerText = document.getElementById('centerText');
 
-    const WORDS = ['я', 'тебя', 'для', 'тебя', '❤️', 'люблю', 'навсегда', 'я*тебя*для*тебя'];
-    const COUNT = 2200;
+    const WORDS = ['я', 'тебя', 'для', 'тебя', '❤️', 'люблю', 'навсегда'];
+    const COLORS = ['#ff2e6a', '#ff1744', '#ff80ab', '#e040fb'];
+    const COUNT = 450;
+
+    // 1) Предрендер спрайтов (слово + свечение) — делается один раз
+    function makeSprite(text, color) {
+      const fontSize = 22;
+      const pad = 18;
+      const temp = document.createElement('canvas');
+      const tg2 = temp.getContext('2d');
+      tg2.font = `bold ${fontSize}px "Courier New", monospace`;
+      const textW = Math.ceil(tg2.measureText(text).width);
+
+      const w = textW + pad * 2;
+      const h = fontSize + pad * 2;
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const g = c.getContext('2d');
+
+      g.font = `bold ${fontSize}px "Courier New", monospace`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+
+      g.shadowColor = color;
+      g.shadowBlur = 10;
+      g.fillStyle = color;
+      g.fillText(text, w / 2, h / 2);
+      g.fillText(text, w / 2, h / 2);
+
+      g.shadowBlur = 0;
+      g.fillStyle = '#fff';
+      g.globalAlpha = 0.85;
+      g.fillText(text, w / 2, h / 2);
+
+      return c;
+    }
+
+    const sprites = [];
+    for (const w of WORDS) {
+      const row = [];
+      for (const col of COLORS) {
+        row.push(makeSprite(w, col));
+      }
+      sprites.push(row);
+    }
+
+    // 2) Предрасчёт базовых точек сердца
     const particles = [];
-
-    function resize() {
-      canvas.width = window.innerWidth * devicePixelRatio;
-      canvas.height = window.innerHeight * devicePixelRatio;
-      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-    }
-    window.addEventListener('resize', resize);
-    resize();
-
-    function heartParam(u, v, t) {
-      const x = 16 * Math.pow(Math.sin(u), 3);
-      const y = -(13 * Math.cos(u) - 5 * Math.cos(2*u) - 2 * Math.cos(3*u) - Math.cos(4*u));
-      const z = v * 10 + Math.sin(u * 4 + t) * 2.5;
-
-      const scale = 1 + Math.sin(t * 0.9) * 0.05;
-      const tilt = 0.22 + Math.sin(t * 0.6) * 0.09;
-      const spin = t * 0.35;
-
-      let rx = x * scale;
-      let ry = y * scale;
-      let rz = z * scale;
-
-      const cs = Math.cos(spin), sn = Math.sin(spin);
-      let x2 = rx * cs - rz * sn;
-      let z2 = rx * sn + rz * cs;
-
-      const cy = Math.cos(tilt), sy = Math.sin(tilt);
-      let y2 = ry * cy - z2 * sy;
-      let z3 = ry * sy + z2 * cy;
-
-      return { x: x2, y: y2, z: z3 };
-    }
-
     for (let i = 0; i < COUNT; i++) {
       const u = Math.random() * Math.PI * 2;
       const v = (Math.random() - 0.5) * 2;
 
+      const bx = 16 * Math.pow(Math.sin(u), 3);
+      const by = -(13 * Math.cos(u) - 5 * Math.cos(2*u) - 2 * Math.cos(3*u) - Math.cos(4*u));
+      const bz = v * 8 + Math.sin(u * 4) * 1.8;
+
       particles.push({
-        u, v,
-        word: WORDS[Math.floor(Math.random() * WORDS.length)],
-        size: 6 + Math.random() * 8,
-        alpha: 0.2 + Math.random() * 0.8,
+        bx, by, bz,
+        wordIdx: Math.floor(Math.random() * WORDS.length),
+        colorIdx: Math.floor(Math.random() * COLORS.length),
+        size: 9 + Math.random() * 9,
+        alpha: 0.25 + Math.random() * 0.75,
         phase: Math.random() * Math.PI * 2,
-        orbit: 0.85 + Math.random() * 0.3,
-        vx: (Math.random() - 0.5) * 1.2,
-        vy: (Math.random() - 0.5) * 1.2,
-        vz: (Math.random() - 0.5) * 1.2
+        orbit: 0.88 + Math.random() * 0.24,
+        ex: 0, ey: 0, ez: 0,
+        vx: 0, vy: 0
       });
     }
 
+    let W = 0, H = 0, DPR = 1;
+
+    function resize() {
+      W = window.innerWidth;
+      H = window.innerHeight;
+      DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+      canvas.width = Math.floor(W * DPR);
+      canvas.height = Math.floor(H * DPR);
+      canvas.style.width = W + 'px';
+      canvas.style.height = H + 'px';
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, H);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
     let started = false;
-    let explode = 0;
     let time = 0;
+    let explosion = 0;
+
+    function triggerExplosion() {
+      explosion = 1;
+      for (const p of particles) {
+        p.vx = (Math.random() - 0.5) * 2.4;
+        p.vy = (Math.random() - 0.5) * 2.4;
+        p.ex = p.vx * 70;
+        p.ey = p.vy * 70;
+      }
+      flash.classList.add('on');
+      setTimeout(() => flash.classList.remove('on'), 220);
+    }
 
     function draw(t) {
-      ctx.fillStyle = 'rgba(5,5,5,0.15)';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      // Шлейф
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(0, 0, W, H);
 
-      const cx = window.innerWidth / 2;
-      const cy = window.innerHeight / 2;
-      const scale = Math.min(window.innerWidth, window.innerHeight) / 44;
+      const cx = W / 2;
+      const cy = H / 2;
+      const baseScale = Math.min(W, H) / 44;
+
+      // Глобальные параметры вращения/дыхания
+      const scale = 1 + Math.sin(t * 0.9) * 0.05;
+      const tilt = 0.22 + Math.sin(t * 0.6) * 0.08;
+      const spin = t * 0.32;
+
+      const cs = Math.cos(spin), sn = Math.sin(spin);
+      const cyT = Math.cos(tilt), syT = Math.sin(tilt);
+
+      const fov = 480;
 
       ctx.globalCompositeOperation = 'lighter';
 
       for (const p of particles) {
-        const pos = heartParam(p.u, p.v, t * 0.6 + p.phase);
+        // Затухание взрыва
+        p.ex *= 0.92;
+        p.ey *= 0.92;
 
-        let x = cx + pos.x * scale * p.orbit;
-        let y = cy + pos.y * scale * p.orbit;
+        let x = p.bx * scale;
+        let y = p.by * scale;
+        let z = p.bz * scale;
 
-        if (explode > 0) {
-          const k = Math.min(1, explode / 40);
-          x += p.vx * 220 * k;
-          y += p.vy * 220 * k;
-        }
+        // Вращение по Y
+        let x2 = x * cs - z * sn;
+        let z2 = x * sn + z * cs;
+
+        // Наклон по X
+        let y2 = y * cyT - z2 * syT;
+        let z3 = y * syT + z2 * cyT;
+
+        const depth = fov / (fov + z3 * baseScale);
+
+        const px = cx + (x2 * p.orbit + p.ex) * baseScale * depth;
+        const py = cy + (y2 * p.orbit + p.ey) * baseScale * depth;
 
         const pulse = 0.65 + 0.35 * Math.sin(t * 2.2 + p.phase);
-        const alpha = p.alpha * pulse;
+        const alpha = Math.min(1, p.alpha * pulse * depth);
 
-        const hue = 335 + Math.sin(t * 1.1 + p.phase) * 45;
+        const cIdx = (p.colorIdx + Math.floor(t * 0.7 + p.phase * 0.3)) % COLORS.length;
+        const sprite = sprites[p.wordIdx][cIdx];
 
-        ctx.fillStyle = `hsla(${hue}, 100%, 70%, ${alpha})`;
-        ctx.shadowColor = `hsla(${hue}, 100%, 65%, ${alpha * 0.85})`;
-        ctx.shadowBlur = 14 + Math.sin(t * 3.4 + p.phase) * 8;
+        const drawSize = p.size * depth;
+        const sc = drawSize / 22;
+        const dw = sprite.width * sc;
+        const dh = sprite.height * sc;
 
-        ctx.font = `${p.size}px monospace`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(p.word, x, y);
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(sprite, px - dw / 2, py - dh / 2, dw, dh);
       }
 
-      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
+
+      if (explosion > 0.01) explosion *= 0.92;
     }
 
     function loop() {
       if (started) {
         time += 0.016;
-        if (explode > 0) explode -= 1;
         draw(time);
       }
       requestAnimationFrame(loop);
@@ -281,24 +333,17 @@
       if (started) return;
       started = true;
       intro.classList.add('hidden');
-      setTimeout(() => intro.style.display = 'none', 950);
+      setTimeout(() => { intro.style.display = 'none'; }, 800);
 
       setTimeout(() => {
-        flash.classList.add('on');
-        setTimeout(() => flash.classList.remove('on'), 400);
+        triggerExplosion();
         centerText.classList.add('on');
-      }, 700);
+      }, 500);
     }
 
     canvas.addEventListener('pointerdown', () => {
       if (!started) return;
-      explode = 45;
-      flash.classList.add('on');
-      setTimeout(() => flash.classList.remove('on'), 250);
-      for (const p of particles) {
-        p.vx = (Math.random() - 0.5) * 1.4;
-        p.vy = (Math.random() - 0.5) * 1.4;
-      }
+      triggerExplosion();
     });
 
     document.getElementById('openBtn').addEventListener('click', (e) => {
